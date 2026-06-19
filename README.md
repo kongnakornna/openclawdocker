@@ -7,7 +7,7 @@
 ```bash
 docker run -d \
   --name openclaw \
-  -p 8080:8080 \
+  -p 9999:8080 \
   -e ANTHROPIC_API_KEY=sk-ant-... \
   -e AUTH_PASSWORD=changeme \
   -e OPENCLAW_GATEWAY_TOKEN=my-secret-token \
@@ -32,8 +32,8 @@ docker compose up -d
 
 **After starting:**
 
-1. **Openclaw UI** — `http://localhost:8080` (login: your `AUTH_USERNAME` / `AUTH_PASSWORD`)
-2. **Browser desktop** — `http://localhost:8080/browser/` (login: your `AUTH_USERNAME` / browser `PASSWORD`) — use this to log into sites that need auth (OAuth, 2FA, captchas). Openclaw reuses the session via CDP.
+1. **Openclaw UI** — `http://localhost:9999` (login: your `AUTH_USERNAME` / `AUTH_PASSWORD`)
+2. **Browser desktop** — `http://localhost:9999/browser/` (login: your `AUTH_USERNAME` / browser `PASSWORD`) — use this to log into sites that need auth (OAuth, 2FA, captchas). Openclaw reuses the session via CDP.
 
 ## Architecture
 
@@ -46,7 +46,7 @@ docker compose up -d
 │    ├── .openclaw/      (state & config)     │
 │    └── workspace/      (user projects)      │
 │                                             │
-│  ┌──────────┐  :8080   ┌────────────────┐  │
+│  ┌──────────┐  :9999   ┌────────────────┐  │
 │  │  nginx    │ ──────→  │  openclaw      │  │
 │  │  (basic   │  proxy   │  gateway       │  │
 │  │   auth)   │  :18789  │  :18789        │  │
@@ -74,7 +74,7 @@ Dockerfile                          — FROM base, add nginx + config scripts + 
 scripts/configure.js                — reads env vars, writes/patches openclaw.json
 scripts/entrypoint.sh               — container entrypoint: configure → nginx → gateway
 scripts/smoke.js                    — smoke test (openclaw --version)
-nginx/default.conf                  — reverse proxy :8080 → :18789, optional basic auth
+nginx/default.conf                  — reverse proxy :9999 → :18789, optional basic auth
 .dockerignore                       — standard ignores
 .env.example                        — env var reference
 ```
@@ -359,7 +359,7 @@ Note: packages installed at runtime (e.g. via `brew install`) are part of the co
 
 | Variable | Default | Description |
 |---|---|---|
-| `PORT` | `8080` | External port nginx listens on. |
+| `PORT` | `9999` | External port nginx listens on. |
 
 ### Dot-Notation Config (OPENCLAW__*) — **Fallback for Customization**
 
@@ -394,11 +394,11 @@ Pass partial or full config as a JSON string. This is parsed **after** dot-notat
 
 ```bash
 # Partial config override
-OPENCLAW_CONFIG_JSON='{"gateway":{"port":8080},"channels":{"telegram":{"enabled":true}}}'
+OPENCLAW_CONFIG_JSON='{"gateway":{"port":9999},"channels":{"telegram":{"enabled":true}}}'
 
 # In docker-compose (use quotes carefully)
 environment:
-  OPENCLAW_CONFIG_JSON: '{"gateway":{"port":8080}}'
+  OPENCLAW_CONFIG_JSON: '{"gateway":{"port":9999}}'
 ```
 
 **Validation:** If JSON is invalid, the container exits with error before starting. Use `docker logs` to see the parse error.
@@ -436,3 +436,65 @@ Arrays are replaced, not concatenated. Provider API keys are always read from en
 - Openclaw uses CalVer: `v2026.1.29` (roughly daily releases). Detected via GitHub Releases API.
 - Using native `ubuntu-24.04-arm` runners for arm64 builds (same pattern as coollabsio/pocketbase).
 - Config is environment-driven: set env vars → restart container → config updates automatically.
+
+
+ใน **Windows** คำสั่ง `openssl` ไม่ได้ติดตั้งมาให้โดยค่าเริ่มต้น (ยกเว้นคุณลง Git Bash หรือติดตั้ง OpenSSL เอง) ดังนั้นคุณจึงเจอ error ว่า `'openssl' is not recognized`
+
+ไม่ต้องกังวลครับ มีหลายวิธีที่ง่ายกว่าในการสร้างโทเค็นความยาว 64 ตัวอักษร (hex) บน Windows:
+
+---
+
+### วิธีที่ 1️⃣ ใช้ PowerShell (แนะนำ – ติดตั้งมากับ Windows ทุกเครื่อง)
+เปิด **PowerShell** (ไม่ใช่ CMD) แล้วพิมพ์คำสั่งนี้:
+
+```powershell
+[System.Convert]::ToHexString((New-Object -TypeName System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes(32))
+```
+
+มันจะพิมพ์โทเค็นออกมาให้เลย เช่น  
+`A1B2C3D4E5F67890ABCDEF1234567890ABCDEF1234567890ABCDEF1234567890`
+
+> 💡 ตัวอักษรจะออกมาเป็น **ตัวพิมพ์ใหญ่** ก็ใช้ได้ครับ (OpenClaw ไม่สนใจ case)
+
+---
+
+### วิธีที่ 2️⃣ ใช้ Docker (ถ้าคุณติดตั้ง Docker ไว้)
+แม้แต่บน Windows คุณก็รัน container ชั่วคราวเพื่อสร้างโทเค็นได้:
+
+```cmd
+docker run --rm alpine openssl rand -hex 32
+```
+
+(เปิด CMD หรือ PowerShell ก็ได้)
+
+---
+
+### วิธีที่ 3️⃣ ใช้ Python (ถ้าติดตั้ง Python ไว้)
+```cmd
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+---
+
+### วิธีที่ 4️⃣ ใช้ Node.js (ถ้าติดตั้ง Node ไว้)
+```cmd
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+---
+
+### สรุป
+เลือกวิธีใดก็ได้ที่สะดวก แล้วนำค่าที่ได้ไปใส่ในไฟล์ `.env` หรือ `docker-compose.yml` ของคุณครับ
+
+**ตัวอย่างการใส่ใน `.env`:**
+```
+OPENCLAW_GATEWAY_TOKEN=ค่าที่ได้จากคำสั่งข้างต้น
+```
+
+**ตัวอย่างการใส่ใน `docker-compose.yml`:**
+```yaml
+environment:
+  - OPENCLAW_GATEWAY_TOKEN=ค่าที่ได้จากคำสั่งข้างต้น
+```
+
+ 
